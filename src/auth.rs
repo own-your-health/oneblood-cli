@@ -11,6 +11,8 @@
 //! `auth status` does not report them, `auth logout` leaves them in place,
 //! and `auth login --browser` signs in through a fresh one.
 
+use std::io::Write;
+
 use pk_cli_auth::{AuthLogin, AuthMethod, AuthStatus};
 use pk_cli_browser::{BrowserError, Confirm, Launch};
 use pk_cli_core::{output, CliError};
@@ -245,14 +247,19 @@ fn cookie_header_from(raw: &Secret) -> Result<Secret, CliError> {
 
 /// Whether the profile has an entry, and the session in it. A key that was not
 /// given or is lost is an error: neither says the profile is signed out. A
-/// damaged entry is there, with no session to read and a warning.
-fn held_by(store: &SessionStore, profile: &StoredProfile) -> Result<(bool, Option<Session>), CliError> {
+/// damaged entry is there, with no session to read and a warning on `say`.
+fn held_by(
+    store: &SessionStore,
+    profile: &StoredProfile,
+    say: &mut dyn Write,
+) -> Result<(bool, Option<Session>), CliError> {
     Ok(match store.held(profile)? {
         Held::Nothing => (false, None),
         Held::Is(session) => (true, Some(session)),
         Held::Lost(e) if e.reason() == Some(KEY_UNUSABLE) => return Err(e),
         Held::Lost(e) => {
-            eprintln!("warning: {}", e.message());
+            let name = profile.name();
+            let _ = writeln!(say, "warning: the session stored for profile `{name}`: {e}");
             (true, None)
         }
     })
@@ -261,7 +268,7 @@ fn held_by(store: &SessionStore, profile: &StoredProfile) -> Result<(bool, Optio
 /// `auth status`: local facts only, no request. `required` is true, as in
 /// `info`: without --files, every record command signs in.
 pub fn status(stored_profile: &StoredProfile, json: bool, quiet: bool) -> Result<(), CliError> {
-    let (stored, session) = held_by(&SessionStore::open()?, stored_profile)?;
+    let (stored, session) = held_by(&SessionStore::open()?, stored_profile, &mut std::io::stderr())?;
     let mut status = AuthStatus::new(true, session.is_some(), AuthMethod::BrowserSession);
     status.account = Some(stored_profile.name().to_string());
     status.credential_in_keychain = Some(stored);
@@ -797,10 +804,22 @@ mod tests {
         }
         let vault = Vault::new(keys.clone(), dir.join("vault"));
         vault.put("adult1/session", &Secret::new("not-a-session")).unwrap();
-        let of = |name: &str| held_by(&open(), &stored(name)).unwrap();
-        assert!(matches!(of("adult1"), (true, None)));
-        assert!(matches!(of("adult2"), (true, Some(_))));
-        assert!(matches!(of("adult3"), (false, None)));
+        let of = |name: &str| {
+            let mut said = Vec::new();
+            let held = held_by(&open(), &stored(name), &mut said).unwrap();
+            (held, String::from_utf8(said).unwrap())
+        };
+        let (held, said) = of("adult1");
+        assert!(matches!(held, (true, None)));
+        assert!(
+            said.starts_with("warning: the session stored for profile `adult1`: "),
+            "{said}"
+        );
+        assert!(said.contains("oneblood auth logout --profile adult1"), "{said}");
+        assert!(!said.contains("not-a-session"), "{said}");
+        let (held, said) = of("adult2");
+        assert!(matches!(held, (true, Some(_))) && said.is_empty());
+        assert!(matches!(of("adult3").0, (false, None)));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -981,7 +1000,7 @@ mod tests {
             let stopped = [
                 sign_in(&held).unwrap_err(),
                 sign_in(&new).unwrap_err(),
-                held_by(&open(), &held).err().unwrap(),
+                held_by(&open(), &held, &mut Vec::new()).err().unwrap(),
                 remove_leftover_from(&open(), &left, touched).unwrap_err(),
             ];
             for e in stopped {
@@ -1007,7 +1026,7 @@ mod tests {
             assert_eq!((e.exit_code(), files()), (1, before.clone()));
             assert!(e.remedy().unwrap().starts_with("oneblood auth reset"), "{e}");
         }
-        let e = held_by(&open(), &held).err().unwrap();
+        let e = held_by(&open(), &held, &mut Vec::new()).err().unwrap();
         assert!(e.remedy().unwrap().starts_with("oneblood auth reset"), "{e}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
