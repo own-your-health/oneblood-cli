@@ -78,8 +78,9 @@ if [ -x "$$HOME/Dev/cli-common/scripts/dev-sign.sh" ]; then \
 else echo "cli-common/scripts/dev-sign.sh not found — $(SIGN_TARGET) left ad-hoc signed"; fi
 endef
 
-# Every command and error path, on synthetic data, against the installed
-# oneblood (or DOGFOOD_BIN=<path>). Not part of verify: it needs a keychain
-# and free local ports (scripts/dogfood.sh).
+# The commands and error paths, on synthetic data, against the installed
+# oneblood (or DOGFOOD_BIN=<path>); on macOS, not those that need a stored
+# session. Not part of verify: it needs free local ports, and on Linux a
+# Secret Service (scripts/dogfood.sh).
 dogfood:
 	@scripts/dogfood.sh $(DOGFOOD_BIN)

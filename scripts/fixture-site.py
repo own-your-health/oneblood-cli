@@ -15,8 +15,8 @@ A request without the `dummy_session` cookie gets the signed-out answer.
 status and an empty JSON body, for the error paths; `--set-cookie VALUE`
 adds a Set-Cookie to every answer, for the write-back.
 
-`scripts/dogfood.sh` (`make dogfood`) runs every command and error path this
-way.
+`scripts/dogfood.sh` (`make dogfood`) runs the commands and error paths this
+way; on macOS it leaves out those that need a stored session.
 """
 
 import argparse
