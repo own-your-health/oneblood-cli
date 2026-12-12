@@ -60,8 +60,12 @@ medrec --profile records import --from oneblood --from-profile me \
 A medrec older than 0.2.7 does not list `oneblood` among the providers it
 looks for: run `medrec config set providers oneblood` once first.
 
-Every command that reads the portal takes `--profile <NAME>`
-(`ONEBLOOD_PROFILE`); there is no default. `--json` on every command prints
+Every command that reads the site or uses its sign-in takes `--profile
+<NAME>`, before or after the command. Without it the command is exit 2 and
+lists the configured profiles, before the keychain is read or a request made.
+There is no default, no environment variable names one, and a lone profile is
+never picked. `--json` on every command
+prints
 one schema-tagged document.
 
 ## What needs a person
@@ -90,7 +94,7 @@ a read exits 3 and prints the command that signs in again:
 
 | Command | Output |
 |---|---|
-| `profiles list\|add\|remove` | `profile-list/v1` |
+| `profiles list\|add\|rename\|remove\|leftovers` | `profile-list/v1`, `profile-change/v1`, `profile-leftovers/v1`, `profile-leftover-removed/v1` |
 | `auth login --browser`, `auth status\|logout\|reset` | `auth-login/v1`, `auth-status/v1`, … |
 | `patients list` | `patient-list/v1`: the donor, with blood type |
 | `records export --ndjson` | `records-stream/v1` (`docs/fhir.md`) |
@@ -99,8 +103,56 @@ a read exits 3 and prints the command that signs in again:
 | `api GET <PATH>` | the portal's answer, as it came (read paths only) |
 | `info` | `cli-info/v1` |
 
-Exit codes: 0 ok, 2 usage, 3 signed out (sign in again), 4 not found,
-5 OneBlood or the network failed, 6 confirmation needed (`--force`).
+| Exit code | When |
+| --- | --- |
+| 0 | ok |
+| 1 | other errors. From the keychain: the vault's key is lost (`oneblood auth reset`), what is stored does not read (`oneblood auth logout`), or the key was not given: its dialog was denied, or the keychain is locked with nobody to ask (`error.reason` is `key_not_read`; nothing is lost, so run the command again and allow it). While the dialog is open the command waits |
+| 2 | usage |
+| 3 | signed out: sign in again. Also `profiles leftovers --no-dialog` when a dialog is needed, and when its `--wait` ran out (`error.reason` is `key_not_read`) |
+| 4 | not found |
+| 5 | The donor portal or the network failed; the keychain is out of reach (`error.reason` is `keychain_unreachable`: the process outlived its login session, or runs with another HOME); or another oneblood held the session lock for too long. After that last one `auth logout` has deleted the session: run it again to finish |
+| 6 | a destructive command (`auth reset`, `profiles remove`, `profiles leftovers --remove`) without a terminal to ask on and without `--force` |
+
+## Profiles
+
+A storage name is a profile's own and never changes: the name the profile was
+added with, or for one added since `profiles rename` came, that name and 16
+random hex digits (`storage_name` in the config). So a profile removed and
+added again, or a config made anew, starts signed out.
+
+`profiles leftovers` lists what is kept that no profile in this config has, and
+`--remove <STORAGE_NAME>` deletes one after asking. Another `--config` of yours
+may still use a listed one.
+
+`medrec refresh` finds a source's login by the profile's name. After a rename,
+bind the source again: `medrec --profile <FOLDER> refresh add --source <ID>
+--provider-profile <NEW NAME>`.
+
+`auth logout` removes the session, then the browser profile. `profiles remove`
+starts with the browser profile and, while Chrome is open on it, removes
+nothing. `auth reset` removes the sessions of every `--config`: they share one
+vault. The donor portal is not told of a removal.
+
+### Upgrading
+
+Nothing to do for sign-ins: the profiles you have keep their names,
+sessions, browser profiles and settings. Scripts change where they relied on one of these:
+
+- `ONEBLOOD_PROFILE` is not read. Pass `--profile`.
+- `profiles add` and `profiles remove` print `profile-change/v1`.
+- `profiles add` of a configured profile is exit 2 (it was 0), and `profiles
+  remove` of one that is not is exit 2 (it was 4). A setup step that may run
+  twice checks `profiles list --json` first.
+- A keychain that is out of reach (the process outlived its login session, or
+  runs with another HOME) is exit 5 (it was 1), with `error.reason`
+  `keychain_unreachable`. A vault key that was not given is exit 1 as before,
+  now with `error.reason` `key_not_read`.
+
+Going back to v0.1.1 works until a profile is added or renamed. After that
+v0.1.1 refuses the config (exit 1, "was written by a newer version") and
+changes nothing. Before going back, remove each profile added since and rename
+each renamed one back, with this release. A profile removed for this is added
+and signed in again there.
 
 ## OneBlood's terms and automated access
 

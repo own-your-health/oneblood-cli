@@ -1,0 +1,14 @@
+{
+  "synthetic": "Written by oneblood v0.1.1's own code (SessionStore::put, ConfigStore::save) with dummy values. vault_key is the keychain item, made for this file.",
+  "config": {
+    "profiles": {
+      "adult1": {},
+      "adult2": {}
+    }
+  },
+  "vault": {
+    "70ae2f61cf48afade9def9458e9969ff391a3f1debc3a5a22b48a40f2cec2739.pkv": "UEtWMfm6T61lPtCy5dS5Qc0qUN3z+6Kw24Vj7uNYJ6cshDUTddAduCAtvTGgxIced1/S/jPBS2qONy/U1jZS6g8x7eFNqWMgabwpZq3zLiSHzENq9mTEUB5R5aO56Aj9WZn4pybGMFAVys/h2v8B5oceQGdylZxz0FqD858gITlqkMUrbP+gCnoHpgihS5Bs7p+3tfwNn8JElWfnCoxEj/pgZpykXw4MBiXMwJdiPrQMgHjVneJzqcereE8w7Cc5YLBfkbw3OwAZReTobx4D9SJa/koUHjidmQ==",
+    "715018c5412f07e403e79a51da5a8b0e112b96f176e5e550f40cca508494431b.pkv": "UEtWMULzTfLI4mZ95UF+qxTHxi6sZqvjVb5OsHLCc3r6ZC7/kbsFr/obECpSEXGqS/T+ZDZCcoNVzPz0xx0vZd85BnlacBBjhHCQ6iIBCujKD3ot2HKzZHhlyfrq0Im47c1PL2Ytf10d3R//IHUG2COT/rbEQvwufWSOWqZ8EgwarWoxyQfyDVFV0gg5rs6FOa4Se0EQr6VI3GPAhwh2Yl4QSk/UEtBjnvLLHZVjxuNk7dR6W/9RgNaDTL/wjWw1xLJsAA8dFgADmJzIrTfyzi/+Jfu35FYCEA=="
+  },
+  "vault_key": "{\"format\":1,\"key\":\"abababababababababababababababababababababababababababababababab\"}"
+}

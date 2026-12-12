@@ -35,3 +35,7 @@ Dummy shapes, enforced by `tests/no_personal_data.rs`:
 | `avatar.image_data`, `token` | `AAAA`, `example-token` |
 
 The readings are plausible numbers, not anyone's.
+
+`written-by-v0.1.1.json` is a config, a vault (its files in base64) and the
+vault's key, written by oneblood v0.1.1's own code with dummy values: two
+profiles, each with a session. The key was made for this file.

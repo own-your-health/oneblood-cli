@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::time::Duration;
 
-use pk_cli_config::profile::ProfileName;
+use pk_cli_auth::profile::store_renewal;
+use pk_cli_config::profile::{Profiles, StoredProfile};
+use pk_cli_config::ConfigStore;
 use pk_cli_core::CliError;
 use pk_med_records::dto::{kind, method, relationship};
 use pk_med_records::{Finished, Header, Organization, PatientContext, RawResource, RecordsWriter, Skip, Source};
@@ -26,17 +28,21 @@ pub struct Env {
     pub base: String,
     /// The least time between one answer and the next request.
     pub pace: Duration,
+    /// The profiles as they are when it is called: a session is not written
+    /// back for one that was removed.
+    pub profiles: Box<dyn Fn() -> Result<Profiles, CliError>>,
 }
 
 impl Env {
     /// The binary's: the vault, www.oneblood.org, [`client::PACE`] apart.
-    pub fn for_binary() -> Result<Env, CliError> {
+    pub fn for_binary(config: ConfigStore) -> Result<Env, CliError> {
         // The base first: a refused override reaches no vault.
         let base = client::base()?;
         Ok(Env {
             sessions: SessionStore::open()?,
             base,
             pace: client::PACE,
+            profiles: Box::new(move || crate::app::configured(&config)),
         })
     }
 
@@ -49,9 +55,10 @@ impl Env {
 /// A profile's signed-in reads.
 pub struct Site<'a> {
     client: Client,
-    profile: ProfileName,
+    profile: StoredProfile,
     session: Session,
     store: &'a SessionStore,
+    profiles: &'a dyn Fn() -> Result<Profiles, CliError>,
 }
 
 /// What a reading command read, beside the readings: how many items the
@@ -64,14 +71,15 @@ pub struct Readings {
 
 impl<'a> Site<'a> {
     /// The profile's stored session (none is exit 3, naming the sign-in).
-    pub fn open(env: &'a Env, profile: &ProfileName) -> Result<Site<'a>, CliError> {
+    pub fn open(env: &'a Env, profile: &StoredProfile) -> Result<Site<'a>, CliError> {
         let session = env.sessions.load(profile)?;
-        let client = Client::new(&session, profile, &env.base, env.pace)?;
+        let client = Client::new(&session, profile.name(), &env.base, env.pace)?;
         Ok(Site {
             client,
             profile: profile.clone(),
             session,
             store: &env.sessions,
+            profiles: &*env.profiles,
         })
     }
 
@@ -109,19 +117,22 @@ impl<'a> Site<'a> {
 
     /// Write the cookies the answers changed back to the profile's session,
     /// only while the stored session is still the one this command read: a
-    /// sign-in made meanwhile is never overwritten. Whether it wrote.
+    /// sign-in made meanwhile is never overwritten. Under the lock, and not for a
+    /// profile that was removed meanwhile. Whether it wrote.
     pub fn finish(&self) -> Result<bool, CliError> {
         let Some(header) = self.client.updated_cookie_header() else {
             return Ok(false);
         };
-        match self.store.get(&self.profile)? {
+        self.store.lock.hold(|| match self.store.get(&self.profile)? {
             Some(stored) if stored.cookie_header.expose() == self.session.cookie_header.expose() => {
-                self.store
-                    .put(&self.profile, &self.session.with_cookie_header(header))?;
+                let updated = self.session.with_cookie_header(header);
+                store_renewal(self.profiles, &self.profile, |_| {
+                    self.store.put(&self.profile, &updated)
+                })?;
                 Ok(true)
             }
             _ => Ok(false),
-        }
+        })
     }
 
     /// [`Site::finish`] after a command's output is complete: a failed

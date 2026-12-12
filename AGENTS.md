@@ -53,15 +53,23 @@ These come from the household's plan and are not negotiable.
 ## Profiles and the session
 
 Every command that reads the portal takes `--profile <NAME>`
-(`ONEBLOOD_PROFILE`), which must be configured (`profiles add`); a missing
+(medical-common DESIGN.md §1.1), which must be configured (`profiles add`); a missing
 or unknown one is exit 2 listing the configured ones, and a lone profile is
-never picked (`pk_cli_config::profile::resolve`). A session is the vault
-entry `<profile>/session` (`pk_cli_auth::vault::Vault::for_binary("oneblood")`:
+never picked. A session is the vault
+entry `<storage name>/session` (`pk_cli_auth::vault::Vault::for_binary("oneblood")`:
 one keychain item, `vault-key` in `piekstra.oneblood`, and an encrypted file
 per entry under `~/.config/oneblood/vault/`). A `--browser` sign-in runs in
 the profile's own kept Chrome profile (`Launch::profile_name`).
-`profiles remove` removes the session and that browser profile before the
-profile; `auth reset` is `Vault::clear`.
+`profiles
+remove` removes that browser profile, the session, then the profile; `auth
+reset` is `Vault::clear` under the lock.
+
+`profiles` is cli-common's. What is kept for a profile is named by
+`StoredProfile::storage()`, never by the profile's name, which a rename
+changes. Every write and removal of a session goes through
+`SessionStore::lock`, which is not re-entrant. Only `Held::Lost` may be replaced
+or removed unread: an error is a keychain that did not give the key, and stops a
+command with nothing changed.
 
 The sign-in is OneBlood's own page: email address, password, then a
 one-time code OneBlood sends by email or text. The window `auth login
@@ -92,6 +100,8 @@ holds nothing, with a temp `XDG_CONFIG_HOME`.
 - `tests/site_e2e.rs`: every portal command in-process against a loopback
   server answering with `tests/fixtures/site/`, the session in an in-memory
   vault: the requests, the DTOs, the stream, write-back, and the refusals.
+- `tests/profile_required.rs`: every command, with whether it needs a login
+  (pk-med-records' `command_tests!`). A new command is added to its table.
 - `tests/no_personal_data.rs`.
 
 `make verify` = fmt-check, clippy, test, smoke.
@@ -107,13 +117,18 @@ session the owner stored can be sent to it;
 `auth login --browser` refuses it. `scripts/fixture-site.py` serves
 `tests/fixtures/site/` that way, with `--status PATH=CODE` for the error
 paths and `--set-cookie` for the write-back; its docstring has the steps.
-A dogfood run stores a vault key under its test keychain service:
-`auth reset --force` under the same variables removes it.
+A run by hand stores a vault key under its test keychain service: `auth reset
+--force` under the same variables removes it. With the real HOME, which macOS
+needs for its keychain, it also leaves a config lock file in
+`~/.config/oneblood`.
 
 `make dogfood` (`scripts/dogfood.sh [BINARY]`, the installed `oneblood` by
 default) does all of it: it starts three fixture sites (the fixtures, one
 answering 503 and 429, one 401 and 302), drives every command and error
 path, checks exit codes and counts, prints one row per case and exits 1 if
-any failed. Its vault key is created by the binary under test, so it raises
-no keychain dialog, and is removed when it ends. It is not part of `make
-verify`: it needs a keychain (or Secret Service) and free local ports.
+any failed. Everything is in a throwaway folder, HOME too, so it leaves no lock
+file in the real `~/.config/oneblood`. macOS has no keychain under such a HOME:
+there the cases that need a stored session are left out, and its last line says
+so; `tests/site_e2e.rs` covers them in process. On Linux they run, with a vault
+key the binary under test makes and the script removes. It is not part of `make
+verify`: it needs free local ports, and on Linux a Secret Service.
