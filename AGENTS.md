@@ -53,15 +53,23 @@ These come from the household's plan and are not negotiable.
 ## Profiles and the session
 
 Every command that reads the portal takes `--profile <NAME>`
-(`ONEBLOOD_PROFILE`), which must be configured (`profiles add`); a missing
+(medical-common DESIGN.md §1.1), which must be configured (`profiles add`); a missing
 or unknown one is exit 2 listing the configured ones, and a lone profile is
-never picked (`pk_cli_config::profile::resolve`). A session is the vault
-entry `<profile>/session` (`pk_cli_auth::vault::Vault::for_binary("oneblood")`:
+never picked. A session is the vault
+entry `<storage name>/session` (`pk_cli_auth::vault::Vault::for_binary("oneblood")`:
 one keychain item, `vault-key` in `piekstra.oneblood`, and an encrypted file
 per entry under `~/.config/oneblood/vault/`). A `--browser` sign-in runs in
 the profile's own kept Chrome profile (`Launch::profile_name`).
-`profiles remove` removes the session and that browser profile before the
-profile; `auth reset` is `Vault::clear`.
+`profiles
+remove` removes that browser profile, the session, then the profile; `auth
+reset` is `Vault::clear` under the lock.
+
+`profiles` is cli-common's. What is kept for a profile is named by
+`StoredProfile::storage()`, never by the profile's name, which a rename
+changes. Every write and removal of a session goes through
+`SessionStore::lock`, which is not re-entrant. Only `Held::Lost` may be replaced
+or removed unread: an error is a keychain that did not give the key, and stops a
+command with nothing changed.
 
 The sign-in is OneBlood's own page: email address, password, then a
 one-time code OneBlood sends by email or text. The window `auth login
@@ -92,6 +100,8 @@ holds nothing, with a temp `XDG_CONFIG_HOME`.
 - `tests/site_e2e.rs`: every portal command in-process against a loopback
   server answering with `tests/fixtures/site/`, the session in an in-memory
   vault: the requests, the DTOs, the stream, write-back, and the refusals.
+- `tests/profile_required.rs`: every command, with whether it needs a login
+  (pk-med-records' `command_tests!`). A new command is added to its table.
 - `tests/no_personal_data.rs`.
 
 `make verify` = fmt-check, clippy, test, smoke.
