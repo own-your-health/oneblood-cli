@@ -48,10 +48,15 @@ Report a vulnerability privately through GitHub's "Report a vulnerability"
   profile that was removed meanwhile.
 - A keychain dialog that is denied stops `auth login` before
   the window opens or stdin is read, with nothing changed.
-  While it is open, the command waits.
+  While it is open, the command waits at a terminal; without one, it ends after
+  60 seconds with exit 3 (`key_not_read`), and `ONEBLOOD_KEYCHAIN_WAIT` sets another
+  wait.
 - Writes a file only for `records export -o`, and only against a test's
   loopback server: real records stream to stdout.
-- The config file holds the profile names and their storage names.
+- The config file holds the profile names and their storage names. The first
+  storage name written to it leaves a copy of the file as it was beside it,
+  `config.json.before-storage-names` (owner-only), for going back to a release
+  before.
 
 ## What oneblood never does
 
